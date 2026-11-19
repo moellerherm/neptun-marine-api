@@ -1,4 +1,4 @@
-"""Minimal Neptun API client — tides, currents, gauges, notices and locks.
+"""Minimal Neptun API client — tides, currents, gauges, warnings (JSON or IHO S-124), locks and harbour shelter.
 
     pip install requests
     export NEPTUN_KEY=mapi_...
@@ -24,6 +24,9 @@ class Neptun:
         self.session.headers["Authorization"] = f"Bearer {self.key}"
 
     def _get(self, pfad, **params):
+        return self._roh(pfad, **params).json()
+
+    def _roh(self, pfad, **params):
         r = self.session.get(f"{self.base}/{pfad}", params=params, timeout=self.timeout)
         if r.status_code == 429:
             # Monthly quota or the per-minute rate limit. Retry-After says how long to wait.
@@ -31,9 +34,9 @@ class Neptun:
         if r.status_code == 403:
             raise RuntimeError("your key has no scope for this endpoint")
         r.raise_for_status()
-        return r.json()
+        return r
 
-    # Tides and currents work worldwide (model-based), the rest is measured/official data.
+    # Tides and currents work worldwide: official predictions where they exist, the model elsewhere.
     def tides(self, lat, lon, days=2):
         return self._get("tides", lat=lat, lon=lon, days=days)
 
@@ -46,8 +49,17 @@ class Neptun:
     def warnings(self, lat, lon, radius=50, lang="en"):
         return self._get("warnings", lat=lat, lon=lon, radius=radius, lang=lang)
 
+    def warnings_s124(self, lat, lon, radius=50, lang="en"):
+        """The same warnings as an IHO S-124 exchange set (ZIP bytes, signed per S-100 Part 15).
+        Needs the s124 scope — access on request: https://neptun.marine-api.com/s124/"""
+        return self._roh("warnings/s124", lat=lat, lon=lon, radius=radius, lang=lang).content
+
     def locks(self, lat, lon, radius=25):
         return self._get("locks", lat=lat, lon=lon, radius=radius)
+
+    def shelter(self, lat, lon, radius=25, protected_from=None):
+        """Harbour shelter per wind direction (plans from Pro). protected_from: e.g. "w,sw"."""
+        return self._get("shelter", lat=lat, lon=lon, radius=radius, protected_from=protected_from)
 
     def me(self):
         return self._get("me")

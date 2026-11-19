@@ -1,4 +1,5 @@
-// Minimal Neptun API client (Node 18+, no dependencies).
+// Minimal Neptun API client (Node 18+, no dependencies) — tides, currents, gauges, warnings (JSON or IHO S-124),
+// locks and harbour shelter.
 //
 //   export NEPTUN_KEY=mapi_...
 //   node neptun.mjs
@@ -15,6 +16,10 @@ export class Neptun {
   }
 
   async #get(path, params = {}) {
+    return (await this.#raw(path, params)).json();
+  }
+
+  async #raw(path, params = {}) {
     const url = new URL(`${this.base}/${path}`);
     for (const [k, v] of Object.entries(params)) {
       if (v !== undefined && v !== null) url.searchParams.set(k, v);
@@ -24,15 +29,22 @@ export class Neptun {
     if (r.status === 429) throw new Error(`rate limited, retry after ${r.headers.get("retry-after") ?? "?"}s`);
     if (r.status === 403) throw new Error("your key has no scope for this endpoint");
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.json();
+    return r;
   }
 
-  // Tides and currents work worldwide (model-based); the rest is measured/official data.
+  // Tides and currents work worldwide: official predictions where they exist, the model elsewhere.
   tides(lat, lon, days = 2) { return this.#get("tides", { lat, lon, days }); }
   currents(lat, lon, hours = 12) { return this.#get("currents", { lat, lon, hours }); }
   levels(lat, lon, radius = 25) { return this.#get("levels", { lat, lon, radius }); }
   warnings(lat, lon, radius = 50, lang = "en") { return this.#get("warnings", { lat, lon, radius, lang }); }
+  // IHO S-124 exchange set (ZIP, signed per S-100 Part 15) — needs the s124 scope, access on request.
+  async warningsS124(lat, lon, radius = 50, lang = "en") {
+    const r = await this.#raw("warnings/s124", { lat, lon, radius, lang });
+    return new Uint8Array(await r.arrayBuffer());
+  }
   locks(lat, lon, radius = 25) { return this.#get("locks", { lat, lon, radius }); }
+  // Harbour shelter per wind direction (plans from Pro); protectedFrom e.g. "w,sw".
+  shelter(lat, lon, radius = 25, protectedFrom) { return this.#get("shelter", { lat, lon, radius, protected_from: protectedFrom }); }
   me() { return this.#get("me"); }
 }
 

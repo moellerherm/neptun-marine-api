@@ -1,7 +1,8 @@
 # Neptun — marine data API clients
 
 Two tiny clients for the [Neptun marine data API](https://neptun.marine-api.com/) — tides, tidal
-currents, water level gauges, navigational notices and locks, from one key.
+currents, navigational warnings (as JSON or IHO S-124), water level gauges, locks and harbour shelter,
+from one key.
 
 No framework, no build step. Copy one into your project and delete what you don't need.
 
@@ -35,12 +36,17 @@ for e in tide["extremes"][:4]:
 
 | Method | Endpoint | What you get |
 |---|---|---|
-| `tides(lat, lon)` | `/v1/tides` | Height, high/low water — worldwide, from FES2022b |
-| `currents(lat, lon)` | `/v1/currents` | Set & drift — worldwide, from FES2014a |
-| `levels(lat, lon)` | `/v1/levels` | Measured water level, waves, sea temperature — 998 stations, 9 official networks |
-| `warnings(lat, lon)` | `/v1/warnings` | Navigational warnings from 60 official national sources (current list: [coverage](https://neptun.marine-api.com/coverage/)), geolocated, de-duplicated and translated |
-| `locks(lat, lon)` | `/v1/locks` | 3,396 European locks with dimensions, VHF channel and live operating hours |
+| `tides(lat, lon)` | `/v1/tides` | Height, high/low water — worldwide; official predictions (LINZ, NOAA, Rijkswaterstaat, BSH) where they exist, FES2022b elsewhere |
+| `currents(lat, lon)` | `/v1/currents` | Set & drift — worldwide; NOAA current stations and SHOM atlases where they exist, FES2014a elsewhere |
+| `levels(lat, lon)` | `/v1/levels` | Measured water level, waves, sea temperature — 1,200+ stations from 10 official networks |
+| `warnings(lat, lon)` | `/v1/warnings` | Navigational warnings from 100+ official sources worldwide (current list: [coverage](https://neptun.marine-api.com/coverage/)), geolocated, de-duplicated and translated |
+| `warnings_s124(lat, lon)` | `/v1/warnings/s124` | The same warnings as an IHO S-124 exchange set (ZIP, signed per S-100 Part 15) — [access on request](https://neptun.marine-api.com/s124/) |
+| `locks(lat, lon)` | `/v1/locks` | 3,300+ European locks with dimensions, VHF channel and operating hours |
+| `shelter(lat, lon)` | `/v1/shelter` | Harbour shelter per wind direction for 24,000+ harbours — plans from Pro |
 | `me()` | `/v1/me` | Plan, scopes, quota — costs no quota |
+
+Which endpoints a key may call depends on its plan: <https://neptun.marine-api.com/pricing/>.
+The JavaScript client names the S-124 method `warningsS124`.
 
 Full reference: <https://neptun.marine-api.com/docs/> ·
 Coverage and freshness per source: <https://neptun.marine-api.com/coverage/> ·
@@ -60,6 +66,17 @@ fields keep their meaning — but three normalised fields are now filled for eve
 Use `position` to decide how precisely to draw a notice: a point for `exact`/`text`/`waterway_km`/`seamark`,
 a wider marker for `place`/`area`. Details: <https://neptun.marine-api.com/docs/warnings/>
 
+## IHO S-124
+
+`warnings_s124()` returns a ZIP with one S-100 exchange set: `S100_ROOT/CATALOG.XML`, `CATALOG.SIGN` and one
+GML dataset per warning (`S-124/DATASET_FILES/NPTN/124NPTN….GML`), validated against the IHO S-124 2.0.0
+schema. Neptun signs as a distributor, never in an authority's name; the issuing authority is named in
+`agencyResponsibleForProduction`. Sample package and certificates: <https://neptun.marine-api.com/s124/>
+
+```python
+open("warnings.zip", "wb").write(n.warnings_s124(-33.86, 151.21, radius=200))
+```
+
 ## The two responses that matter in practice
 
 Both clients handle these, because you will meet them:
@@ -72,14 +89,15 @@ Both clients handle these, because you will meet them:
 
 Every response carries an `attribution` field. The data providers' licences require you to carry it
 through wherever you display or process the data — in particular
-`FES2022b/FES2014a — © CNES/AVISO/LEGOS` for tides and currents, and the respective national
-publishers for gauges, notices and locks.
+`FES2022b/FES2014a — © CNES/AVISO/LEGOS` for modelled tides and currents, and the respective
+national publishers for official predictions, gauges, warnings and locks.
 
 ## Not for navigation
 
 Neptun delivers values derived from models and official sources. They are **not intended for
 navigation or safety-critical decisions at sea** and do not replace official charts, tide tables or
-warning messages.
+warning messages — in particular, they do not replace the reception of navigational warnings via
+NAVTEX/GMDSS.
 
 ## Licence
 
