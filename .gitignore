@@ -17,3 +17,6 @@ node_modules/
 .idea/
 .vscode/
 graphify-out/
+
+# 2FA-Wiederherstellungscodes nie veröffentlichen (17.12.2026)
+two-factor-backup-codes*.txt
